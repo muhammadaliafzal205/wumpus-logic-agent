@@ -225,6 +225,4 @@ TELL [¬P_1_1 ∨ B_1_0]                     — bwd biconditional
 
 ## 👤 Author
 
-**Your Name**
-Roll No: 23F-XXXX
-AI Assignment 6 — National University of Computer & Emerging Sciences, Chiniot-Faisalabad Campus
+**MUHAMMAD ALI AFZAL**
