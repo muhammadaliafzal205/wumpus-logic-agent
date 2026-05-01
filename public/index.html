@@ -1,0 +1,1286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wumpus Logic Agent</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet" />
+  <style>
+    /* ============================================================
+       DESIGN SYSTEM — DEEP SEA TERMINAL
+       Primary: teal/cyan (#00ffc8, #00e5b0)
+       Accent:  amber (#ffb300)
+       Danger:  coral (#ff4757)
+       Bg:      deep navy (#030d1a → #050e1f)
+    ============================================================ */
+    :root {
+      --bg-deep:      #030d1a;
+      --bg-panel:     #060f20;
+      --bg-card:      #071428;
+      --border-dim:   #0d2a44;
+      --border-main:  #0e4a6e;
+      --border-glow:  #00b8d4;
+      --primary:      #00ffc8;
+      --primary-dim:  #00b894;
+      --amber:        #ffb300;
+      --amber-dim:    #cc8800;
+      --coral:        #ff4757;
+      --coral-dim:    #c0392b;
+      --wumpus-col:   #a855f7;
+      --wumpus-dim:   #7c3aed;
+      --text:         #b2cfe8;
+      --text-dim:     #4a7a9b;
+      --text-bright:  #e8f4ff;
+      --safe-bg:      rgba(0,255,200,0.06);
+      --safe-border:  rgba(0,255,200,0.5);
+      --visited-bg:   rgba(0,184,212,0.08);
+      --unknown-bg:   #040c1c;
+      --gold-col:     #ffcc00;
+      --pit-bg:       rgba(255,71,87,0.22);
+      --pit-border:   #ff4757;
+      --wumpus-bg:    rgba(168,85,247,0.18);
+      --wumpus-border:#a855f7;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg-deep);
+      color: var(--text);
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 14px;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* Subtle grid-pattern background */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(0,255,200,0.025) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,255,200,0.025) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* Radial vignette */
+    body::after {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(ellipse 90% 80% at 50% 50%, transparent 40%, rgba(3,13,26,0.7) 100%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .app-wrap {
+      position: relative;
+      z-index: 2;
+      max-width: 1480px;
+      margin: 0 auto;
+      padding: 12px 16px 32px;
+    }
+
+    /* ---- HEADER ---- */
+    .app-header {
+      text-align: center;
+      padding: 18px 0 14px;
+      border-bottom: 1px solid var(--border-main);
+      margin-bottom: 18px;
+      position: relative;
+    }
+
+    .app-header::after {
+      content: '';
+      position: absolute;
+      bottom: -1px;
+      left: 20%;
+      right: 20%;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--primary), transparent);
+    }
+
+    .app-title {
+      font-family: 'Orbitron', sans-serif;
+      font-weight: 900;
+      font-size: clamp(1rem, 2.5vw, 1.7rem);
+      letter-spacing: 0.12em;
+      color: var(--primary);
+      text-shadow: 0 0 18px rgba(0,255,200,0.7), 0 0 40px rgba(0,255,200,0.25);
+      text-transform: uppercase;
+    }
+
+    .app-subtitle {
+      margin-top: 6px;
+      font-size: 0.75rem;
+      color: var(--text-dim);
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+    }
+
+    /* ---- MAIN LAYOUT ---- */
+    .main-layout {
+      display: grid;
+      grid-template-columns: 260px 1fr 280px;
+      gap: 14px;
+      align-items: start;
+    }
+
+    @media (max-width: 960px) {
+      .main-layout { grid-template-columns: 1fr; }
+    }
+
+    /* ---- PANEL ---- */
+    .panel {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-main);
+      padding: 14px;
+      position: relative;
+      clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+    }
+
+    .panel::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, var(--primary), var(--border-glow), transparent);
+      opacity: 0.8;
+    }
+
+    .panel-title {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 0.55rem;
+      font-weight: 700;
+      color: var(--primary);
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      margin-bottom: 12px;
+      text-shadow: 0 0 8px rgba(0,255,200,0.5);
+    }
+
+    /* ---- CONTROLS ---- */
+    .ctrl-group { margin-bottom: 10px; }
+
+    .ctrl-label {
+      display: block;
+      font-size: 0.72rem;
+      color: var(--text-dim);
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+
+    .ctrl-input-num {
+      width: 100%;
+      background: var(--bg-deep);
+      border: 1px solid var(--border-main);
+      color: var(--primary);
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 1.1rem;
+      padding: 5px 9px;
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    .ctrl-input-num:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 8px rgba(0,255,200,0.3);
+    }
+
+    .ctrl-range {
+      width: 100%;
+      accent-color: var(--primary);
+    }
+
+    .range-display {
+      float: right;
+      color: var(--amber);
+      font-size: 0.85rem;
+    }
+
+    .sep-line {
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--border-main), transparent);
+      margin: 12px 0;
+    }
+
+    /* ---- BUTTONS ---- */
+    .btn {
+      width: 100%;
+      padding: 9px 10px;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 0.48rem;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      border: none;
+      cursor: pointer;
+      transition: all 0.15s;
+      margin-bottom: 8px;
+      clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 6px 100%, 0 calc(100% - 6px));
+    }
+
+    .btn:disabled { opacity: 0.28; cursor: not-allowed; }
+    .btn:not(:disabled):active { transform: scale(0.97); }
+
+    .btn-init {
+      background: var(--primary);
+      color: #020e1a;
+      box-shadow: 0 0 14px rgba(0,255,200,0.4);
+    }
+    .btn-init:not(:disabled):hover {
+      background: #33ffd5;
+      box-shadow: 0 0 22px rgba(0,255,200,0.7);
+    }
+
+    .btn-step {
+      background: transparent;
+      color: var(--amber);
+      border: 1px solid var(--amber);
+      box-shadow: 0 0 8px rgba(255,179,0,0.2);
+    }
+    .btn-step:not(:disabled):hover {
+      background: rgba(255,179,0,0.1);
+      box-shadow: 0 0 16px rgba(255,179,0,0.5);
+    }
+
+    .btn-auto {
+      background: transparent;
+      color: var(--border-glow);
+      border: 1px solid var(--border-glow);
+      box-shadow: 0 0 8px rgba(0,184,212,0.2);
+    }
+    .btn-auto:not(:disabled):hover {
+      background: rgba(0,184,212,0.1);
+      box-shadow: 0 0 16px rgba(0,184,212,0.5);
+    }
+
+    .btn-reset {
+      background: transparent;
+      color: var(--coral);
+      border: 1px solid var(--coral);
+      box-shadow: 0 0 8px rgba(255,71,87,0.2);
+    }
+    .btn-reset:not(:disabled):hover {
+      background: rgba(255,71,87,0.1);
+      box-shadow: 0 0 16px rgba(255,71,87,0.4);
+    }
+
+    /* ---- LEGEND ---- */
+    .legend-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+      font-size: 0.78rem;
+      color: var(--text-dim);
+    }
+
+    .legend-dot {
+      width: 12px;
+      height: 12px;
+      flex-shrink: 0;
+      border: 1px solid;
+    }
+
+    /* ---- GRID AREA ---- */
+    .grid-section {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .grid-border-wrap {
+      background: rgba(0,255,200,0.03);
+      border: 1px solid var(--border-main);
+      padding: 10px;
+      box-shadow: 0 0 30px rgba(0,255,200,0.08), inset 0 0 20px rgba(0,0,0,0.4);
+    }
+
+    #grid-wrap {
+      display: grid;
+      gap: 3px;
+    }
+
+    .cell {
+      width: 68px;
+      height: 68px;
+      border: 1px solid var(--border-dim);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      font-size: 0.58rem;
+      transition: all 0.18s;
+      overflow: hidden;
+    }
+
+    @media (max-width: 960px) {
+      .cell { width: 50px; height: 50px; }
+    }
+
+    .cell-coord {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.36rem;
+      color: rgba(74,122,155,0.7);
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      letter-spacing: 0;
+    }
+
+    .cell-icon {
+      font-size: 1.3rem;
+      line-height: 1;
+    }
+
+    .cell-percept-icons {
+      position: absolute;
+      bottom: 2px;
+      font-size: 0.55rem;
+      display: flex;
+      gap: 1px;
+    }
+
+    /* ---- CELL STATES ---- */
+    .cell-unknown { background: var(--unknown-bg); }
+
+    .cell-visited {
+      background: var(--visited-bg);
+      border-color: rgba(0,184,212,0.3);
+    }
+
+    .cell-safe {
+      background: var(--safe-bg);
+      border-color: var(--safe-border);
+      box-shadow: inset 0 0 10px rgba(0,255,200,0.07);
+    }
+
+    .cell-agent {
+      background: rgba(255,179,0,0.1);
+      border-color: var(--amber);
+      animation: agent-pulse 1.2s infinite;
+    }
+
+    .cell-pit {
+      background: var(--pit-bg);
+      border-color: var(--pit-border);
+      box-shadow: inset 0 0 14px rgba(255,71,87,0.3);
+    }
+
+    .cell-wumpus {
+      background: var(--wumpus-bg);
+      border-color: var(--wumpus-border);
+      box-shadow: inset 0 0 14px rgba(168,85,247,0.25);
+    }
+
+    .cell-gold {
+      background: rgba(255,204,0,0.12);
+      border-color: var(--gold-col);
+      box-shadow: inset 0 0 14px rgba(255,204,0,0.2);
+    }
+
+    .cell-dead {
+      background: rgba(255,71,87,0.35);
+      border-color: var(--coral);
+      box-shadow: inset 0 0 20px rgba(255,71,87,0.5);
+    }
+
+    @keyframes agent-pulse {
+      0%, 100% { box-shadow: 0 0 8px rgba(255,179,0,0.4), inset 0 0 8px rgba(255,179,0,0.08); }
+      50%       { box-shadow: 0 0 22px rgba(255,179,0,0.9), inset 0 0 14px rgba(255,179,0,0.15); }
+    }
+
+    /* ---- STATUS BAR ---- */
+    .status-bar {
+      width: 100%;
+      padding: 7px 14px;
+      font-size: 0.78rem;
+      letter-spacing: 0.1em;
+      text-align: center;
+      border: 1px solid;
+      text-transform: uppercase;
+    }
+
+    .status-ok    { color: var(--primary); border-color: rgba(0,255,200,0.4); background: rgba(0,255,200,0.04); }
+    .status-warn  { color: var(--amber);   border-color: rgba(255,179,0,0.4); background: rgba(255,179,0,0.04); }
+    .status-dead  { color: var(--coral);   border-color: rgba(255,71,87,0.5); background: rgba(255,71,87,0.08);
+                    animation: flash-red 0.4s 5; }
+    .status-win   { color: var(--gold-col);border-color: rgba(255,204,0,0.5); background: rgba(255,204,0,0.06);
+                    animation: win-glow 1s infinite; text-shadow: 0 0 12px rgba(255,204,0,0.7); }
+
+    @keyframes flash-red {
+      0%,100% { background: rgba(255,71,87,0.06); }
+      50%     { background: rgba(255,71,87,0.22); }
+    }
+
+    @keyframes win-glow {
+      0%,100% { text-shadow: 0 0 10px rgba(255,204,0,0.7); }
+      50%     { text-shadow: 0 0 24px rgba(255,204,0,1), 0 0 40px rgba(255,204,0,0.4); }
+    }
+
+    /* ---- PERCEPT BADGES ---- */
+    .percept-badge {
+      display: inline-block;
+      padding: 3px 8px;
+      font-size: 0.72rem;
+      letter-spacing: 0.1em;
+      margin: 3px 4px 3px 0;
+      border: 1px solid;
+    }
+
+    .pb-breeze  { color: var(--border-glow); border-color: var(--border-glow); background: rgba(0,184,212,0.1); }
+    .pb-stench  { color: var(--wumpus-col);  border-color: var(--wumpus-col);  background: rgba(168,85,247,0.1); }
+    .pb-glitter { color: var(--gold-col);    border-color: var(--gold-col);    background: rgba(255,204,0,0.08); }
+    .pb-none    { color: var(--primary);     border-color: var(--primary);     background: rgba(0,255,200,0.05); }
+
+    /* ---- METRICS ---- */
+    .metric-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 0;
+      border-bottom: 1px solid rgba(13,42,68,0.8);
+    }
+    .metric-row:last-child { border-bottom: none; }
+
+    .metric-lbl {
+      font-size: 0.68rem;
+      color: var(--text-dim);
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    .metric-val {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 0.55rem;
+      font-weight: 700;
+      color: var(--primary);
+      text-shadow: 0 0 6px rgba(0,255,200,0.5);
+    }
+
+    /* ---- KB LOG ---- */
+    .kb-log-box {
+      max-height: 170px;
+      overflow-y: auto;
+      font-size: 0.75rem;
+      line-height: 1.55;
+      color: var(--text-dim);
+    }
+
+    .kb-log-box::-webkit-scrollbar { width: 4px; }
+    .kb-log-box::-webkit-scrollbar-track { background: var(--bg-deep); }
+    .kb-log-box::-webkit-scrollbar-thumb { background: var(--border-main); }
+
+    .log-tell  { color: var(--primary-dim); }
+    .log-ask   { color: var(--amber); }
+    .log-infer { color: var(--primary); }
+    .log-move  { color: var(--border-glow); }
+    .log-warn  { color: var(--coral); }
+    .log-win   { color: var(--gold-col); font-weight: bold; }
+
+    /* ---- RESOLUTION STEPS ---- */
+    .res-steps-box {
+      max-height: 110px;
+      overflow-y: auto;
+      font-size: 0.72rem;
+      color: rgba(168,85,247,0.9);
+      line-height: 1.6;
+    }
+
+    .res-steps-box::-webkit-scrollbar { width: 3px; }
+    .res-steps-box::-webkit-scrollbar-thumb { background: var(--border-main); }
+  </style>
+</head>
+<body>
+  <div class="app-wrap">
+
+    <header class="app-header">
+      <div class="app-title">⬡ WUMPUS LOGIC AGENT ⬡</div>
+      <div class="app-subtitle">Knowledge-Based Navigation · Propositional Logic · Resolution Refutation</div>
+    </header>
+
+    <div class="main-layout">
+
+      <!-- LEFT: CONTROLS -->
+      <div class="panel">
+        <div class="panel-title">▸ Configuration</div>
+
+        <div class="ctrl-group">
+          <label class="ctrl-label" for="cfg-rows">Grid Rows</label>
+          <input class="ctrl-input-num" type="number" id="cfg-rows" value="4" min="3" max="8" />
+        </div>
+        <div class="ctrl-group">
+          <label class="ctrl-label" for="cfg-cols">Grid Cols</label>
+          <input class="ctrl-input-num" type="number" id="cfg-cols" value="4" min="3" max="8" />
+        </div>
+        <div class="ctrl-group">
+          <label class="ctrl-label" for="cfg-pit-pct">
+            Pit Density &nbsp;<span class="range-display" id="pit-pct-val">20%</span>
+          </label>
+          <input class="ctrl-range" type="range" id="cfg-pit-pct" min="10" max="40" value="20" step="5"
+            oninput="document.getElementById('pit-pct-val').textContent = this.value + '%'" />
+        </div>
+
+        <div class="sep-line"></div>
+
+        <button class="btn btn-init"  id="btn-init">Initialize World</button>
+        <button class="btn btn-step"  id="btn-step"  disabled>Step Agent</button>
+        <button class="btn btn-auto"  id="btn-auto"  disabled>Auto Run</button>
+        <button class="btn btn-reset" id="btn-reset" disabled>Reset</button>
+
+        <div class="sep-line"></div>
+        <div class="panel-title">▸ Legend</div>
+
+        <div class="legend-row">
+          <div class="legend-dot" style="background:rgba(255,179,0,0.1);border-color:#ffb300"></div>
+          Agent 🤖
+        </div>
+        <div class="legend-row">
+          <div class="legend-dot" style="background:rgba(0,255,200,0.06);border-color:rgba(0,255,200,0.5)"></div>
+          Proven Safe
+        </div>
+        <div class="legend-row">
+          <div class="legend-dot" style="background:rgba(0,184,212,0.08);border-color:rgba(0,184,212,0.3)"></div>
+          Visited
+        </div>
+        <div class="legend-row">
+          <div class="legend-dot" style="background:#040c1c;border-color:#0d2a44"></div>
+          Unknown
+        </div>
+        <div class="legend-row">
+          <div class="legend-dot" style="background:rgba(255,71,87,0.22);border-color:#ff4757"></div>
+          Pit ☠
+        </div>
+        <div class="legend-row">
+          <div class="legend-dot" style="background:rgba(168,85,247,0.18);border-color:#a855f7"></div>
+          Wumpus 👾
+        </div>
+        <div class="legend-row">
+          <div class="legend-dot" style="background:rgba(255,204,0,0.12);border-color:#ffcc00"></div>
+          Gold 💎
+        </div>
+      </div>
+
+      <!-- CENTER: GRID -->
+      <div class="grid-section">
+        <div class="grid-border-wrap">
+          <div id="grid-wrap"></div>
+        </div>
+
+        <div id="status-bar" class="status-bar status-ok">Awaiting Initialization</div>
+
+        <div class="panel" style="width:100%">
+          <div class="panel-title">▸ Current Percepts at Agent Location</div>
+          <div id="percept-display"></div>
+        </div>
+
+        <div class="panel" style="width:100%">
+          <div class="panel-title">▸ Resolution Refutation Steps (last inference)</div>
+          <div class="res-steps-box" id="resolution-steps">
+            <span style="color:var(--text-dim)">No inference yet.</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- RIGHT: METRICS + KB -->
+      <div>
+        <div class="panel" style="margin-bottom:12px">
+          <div class="panel-title">▸ Real-Time Metrics</div>
+          <div class="metric-row">
+            <span class="metric-lbl">Total Inference Steps</span>
+            <span class="metric-val" id="m-infer">0</span>
+          </div>
+          <div class="metric-row">
+            <span class="metric-lbl">Agent Moves</span>
+            <span class="metric-val" id="m-moves">0</span>
+          </div>
+          <div class="metric-row">
+            <span class="metric-lbl">KB Clauses</span>
+            <span class="metric-val" id="m-clauses">0</span>
+          </div>
+          <div class="metric-row">
+            <span class="metric-lbl">Cells Visited</span>
+            <span class="metric-val" id="m-visited">0</span>
+          </div>
+          <div class="metric-row">
+            <span class="metric-lbl">Cells Proven Safe</span>
+            <span class="metric-val" id="m-safe">0</span>
+          </div>
+          <div class="metric-row">
+            <span class="metric-lbl">Agent Position</span>
+            <span class="metric-val" id="m-pos">—</span>
+          </div>
+          <div class="metric-row">
+            <span class="metric-lbl">Episode Status</span>
+            <span class="metric-val" id="m-status">IDLE</span>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-title">▸ Knowledge Base Log</div>
+          <div class="kb-log-box" id="kb-log"></div>
+        </div>
+      </div>
+
+    </div><!-- /main-layout -->
+  </div><!-- /app-wrap -->
+
+  <script>
+    // ===========================================================
+    // WUMPUS LOGIC AGENT
+    // Naming convention: snake_case throughout (no camelCase)
+    // ===========================================================
+
+    let g_world        = null;
+    let g_agent        = null;
+    let g_reveal_all   = false;
+    let g_auto_timer   = null;
+    let g_is_auto_on   = false;
+
+    // -----------------------------------------------------------
+    // UTILITIES
+    // -----------------------------------------------------------
+
+    function make_lit(name, negated = false) {
+      return { name, negated };
+    }
+
+    function lit_key(lit) {
+      return (lit.negated ? '~' : '') + lit.name;
+    }
+
+    function clause_key(clause) {
+      return [...clause].map(lit_key).sort().join('|');
+    }
+
+    function esc_html(s) {
+      return String(s)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    // -----------------------------------------------------------
+    // RESOLUTION ENGINE
+    // -----------------------------------------------------------
+
+    function resolve_clauses(c1, c2, step_log) {
+      const arr1 = [...c1];
+      const arr2 = [...c2];
+      for (const lit of arr1) {
+        const complement = arr2.find(l => l.name === lit.name && l.negated !== lit.negated);
+        if (!complement) continue;
+
+        const raw_resolvent = [
+          ...arr1.filter(l => !(l.name === lit.name && l.negated === lit.negated)),
+          ...arr2.filter(l => !(l.name === complement.name && l.negated === complement.negated))
+        ];
+
+        // Deduplicate
+        const seen_keys = new Set();
+        const deduped = [];
+        for (const l of raw_resolvent) {
+          const k = lit_key(l);
+          if (!seen_keys.has(k)) { seen_keys.add(k); deduped.push(l); }
+        }
+
+        // Discard tautologies (P and ~P both present)
+        const is_tautology = deduped.some(
+          la => deduped.some(lb => lb.name === la.name && lb.negated !== la.negated)
+        );
+        if (is_tautology) return null;
+
+        step_log.push(
+          `  RESOLVE on ${lit_key(lit)}: [${arr1.map(lit_key).join(',')}] ⊕ ` +
+          `[${arr2.map(lit_key).join(',')}] → [${deduped.map(lit_key).join(',') || '∅'}]`
+        );
+        return deduped;
+      }
+      return null;
+    }
+
+    // Resolution Refutation: prove goal_lit_name (negated=goal_negated) by contradiction
+    function resolution_refutation(kb_clauses, goal_lit_name, goal_negated) {
+      // Negate the goal and add as hypothesis
+      const negated_hypothesis = [{ name: goal_lit_name, negated: !goal_negated }];
+
+      const working_clauses = kb_clauses.map(c => [...c]);
+      working_clauses.push(negated_hypothesis);
+
+      const seen_keys = new Set(working_clauses.map(clause_key));
+      let step_count  = 0;
+      const step_log  = [];
+      const MAX_STEPS = 500;
+
+      step_log.push(`QUERY: PROVE ${goal_negated ? '~' : ''}${goal_lit_name}`);
+      step_log.push(`NEGATED HYPOTHESIS ADDED: [${negated_hypothesis.map(lit_key).join(',')}]`);
+      step_log.push(`KB SIZE: ${working_clauses.length} clauses`);
+
+      let changed = true;
+      while (changed && step_count < MAX_STEPS) {
+        changed = false;
+        const snapshot = [...working_clauses];
+        for (let i = 0; i < snapshot.length && step_count < MAX_STEPS; i++) {
+          for (let j = i + 1; j < snapshot.length && step_count < MAX_STEPS; j++) {
+            step_count++;
+            const resolvent = resolve_clauses(snapshot[i], snapshot[j], step_log);
+            if (resolvent === null) continue;
+            if (resolvent.length === 0) {
+              step_log.push(`  → CONTRADICTION FOUND (∅) after ${step_count} steps`);
+              return { proved: true, steps: step_count, log: step_log };
+            }
+            const k = clause_key(resolvent);
+            if (!seen_keys.has(k)) {
+              seen_keys.add(k);
+              working_clauses.push(resolvent);
+              changed = true;
+            }
+          }
+        }
+      }
+
+      step_log.push(`  → No contradiction after ${step_count} steps. Cannot prove.`);
+      return { proved: false, steps: step_count, log: step_log };
+    }
+
+    // -----------------------------------------------------------
+    // KNOWLEDGE BASE
+    // -----------------------------------------------------------
+
+    class Knowledge_Base {
+      constructor(rows, cols) {
+        this.rows       = rows;
+        this.cols       = cols;
+        this.clauses    = [];
+        this.clause_set = new Set();
+        this.log        = [];
+
+        // Starting-cell axioms
+        this.tell([make_lit('S_0_0')],           'AXIOM: start cell safe');
+        this.tell([make_lit('P_0_0', true)],      'AXIOM: no pit at (0,0)');
+        this.tell([make_lit('W_0_0', true)],      'AXIOM: no wumpus at (0,0)');
+      }
+
+      tell(clause, reason = '') {
+        const k = clause_key(clause);
+        if (!this.clause_set.has(k)) {
+          this.clause_set.add(k);
+          this.clauses.push([...clause]);
+          if (reason) {
+            this.log.push({ type: 'tell', msg: `TELL [${clause.map(lit_key).join('∨')}] — ${reason}` });
+          }
+        }
+      }
+
+      // Encodes: sensor_name ⟺ (hazard_prefix_{adj1} ∨ hazard_prefix_{adj2} ∨ ...)
+      tell_biconditional(sensor_name, sensor_active, hazard_prefix, adj_cells, hazard_type, reason) {
+        if (sensor_active) {
+          // Sensor TRUE: unit clause + forward + backward
+          this.tell([make_lit(sensor_name)], `${reason}: sensor active`);
+
+          const fwd_clause = [
+            make_lit(sensor_name, true),
+            ...adj_cells.map(([r, c]) => make_lit(`${hazard_prefix}_${r}_${c}`))
+          ];
+          this.tell(fwd_clause, `${reason}: fwd biconditional`);
+
+          for (const [r, c] of adj_cells) {
+            this.tell(
+              [make_lit(`${hazard_prefix}_${r}_${c}`, true), make_lit(sensor_name)],
+              `${reason}: bwd biconditional`
+            );
+          }
+        } else {
+          // Sensor FALSE: unit ~sensor + ~hazard for each adjacent
+          this.tell([make_lit(sensor_name, true)], `${reason}: sensor inactive`);
+          for (const [r, c] of adj_cells) {
+            this.tell(
+              [make_lit(`${hazard_prefix}_${r}_${c}`, true)],
+              `${reason}: no ${hazard_type} at (${r},${c})`
+            );
+          }
+        }
+      }
+
+      // ASK: is cell (r, c) safe? Runs resolution for ~P and ~W
+      ask(r, c) {
+        const pit_result    = resolution_refutation(this.clauses, `P_${r}_${c}`, true);
+        const wumpus_result = resolution_refutation(this.clauses, `W_${r}_${c}`, true);
+        const total_steps   = pit_result.steps + wumpus_result.steps;
+        const combined_log  = [
+          `=== Checking Cell (${r},${c}) ===`,
+          '--- Pit Safety ---',
+          ...pit_result.log,
+          '--- Wumpus Safety ---',
+          ...wumpus_result.log
+        ];
+        return {
+          safe:         pit_result.proved && wumpus_result.proved,
+          pit_safe:     pit_result.proved,
+          wumpus_safe:  wumpus_result.proved,
+          total_steps,
+          log:          combined_log
+        };
+      }
+
+      get_size() { return this.clauses.length; }
+    }
+
+    // -----------------------------------------------------------
+    // WORLD GENERATOR
+    // -----------------------------------------------------------
+
+    function get_adjacent_cells(r, c, rows, cols) {
+      const adj = [];
+      if (r > 0)        adj.push([r - 1, c]);
+      if (r < rows - 1) adj.push([r + 1, c]);
+      if (c > 0)        adj.push([r, c - 1]);
+      if (c < cols - 1) adj.push([r, c + 1]);
+      return adj;
+    }
+
+    function generate_world(rows, cols, pit_pct) {
+      const grid = [];
+      for (let r = 0; r < rows; r++) {
+        grid[r] = [];
+        for (let c = 0; c < cols; c++) {
+          grid[r][c] = { pit: false, wumpus: false, gold: false, breeze: false, stench: false };
+        }
+      }
+
+      // Place pits (not at origin)
+      const pit_prob = pit_pct / 100;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          if (r === 0 && c === 0) continue;
+          if (Math.random() < pit_prob) grid[r][c].pit = true;
+        }
+      }
+
+      // Place wumpus (not at origin, not on pit)
+      let wx, wy;
+      do {
+        wx = Math.floor(Math.random() * rows);
+        wy = Math.floor(Math.random() * cols);
+      } while ((wx === 0 && wy === 0) || grid[wx][wy].pit);
+      grid[wx][wy].wumpus = true;
+
+      // Place gold (not at origin, not on hazard)
+      let gx, gy;
+      do {
+        gx = Math.floor(Math.random() * rows);
+        gy = Math.floor(Math.random() * cols);
+      } while ((gx === 0 && gy === 0) || grid[gx][gy].pit || grid[gx][gy].wumpus);
+      grid[gx][gy].gold = true;
+
+      // Generate percepts
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const adj = get_adjacent_cells(r, c, rows, cols);
+          for (const [ar, ac] of adj) {
+            if (grid[ar][ac].pit)    grid[r][c].breeze = true;
+            if (grid[ar][ac].wumpus) grid[r][c].stench = true;
+          }
+        }
+      }
+
+      return { grid, rows, cols };
+    }
+
+    // -----------------------------------------------------------
+    // AGENT
+    // -----------------------------------------------------------
+
+    class Wumpus_Agent {
+      constructor(world) {
+        this.world               = world;
+        this.rows                = world.rows;
+        this.cols                = world.cols;
+        this.row                 = 0;
+        this.col                 = 0;
+        this.kb                  = new Knowledge_Base(this.rows, this.cols);
+        this.visited             = new Set(['0_0']);
+        this.safe                = new Set(['0_0']);
+        this.status              = 'active'; // active | dead | won | stuck
+        this.moves               = 0;
+        this.total_infer_steps   = 0;
+        this.last_resolution_log = [];
+        this.percepts            = { breeze: false, stench: false, glitter: false };
+        this.known_pits          = new Set();
+        this.known_wumpus        = null;
+
+        this._perceive();
+        this._update_kb();
+      }
+
+      _cell_key(r, c) { return `${r}_${c}`; }
+
+      _perceive() {
+        const cell = this.world.grid[this.row][this.col];
+        this.percepts = {
+          breeze:  cell.breeze,
+          stench:  cell.stench,
+          glitter: cell.gold
+        };
+      }
+
+      _update_kb() {
+        const r   = this.row;
+        const c   = this.col;
+        const adj = get_adjacent_cells(r, c, this.rows, this.cols);
+
+        // Tell agent is alive here
+        this.kb.tell([make_lit(`S_${r}_${c}`)],      `Visited (${r},${c}) — safe`);
+        this.kb.tell([make_lit(`P_${r}_${c}`, true)], `Visited (${r},${c}) — no pit`);
+        this.kb.tell([make_lit(`W_${r}_${c}`, true)], `Visited (${r},${c}) — no wumpus`);
+
+        const { breeze, stench } = this.percepts;
+        this.kb.log.push({ type: 'tell', msg: `PERCEPT at (${r},${c}): Breeze=${breeze}, Stench=${stench}` });
+
+        // Breeze biconditional
+        this.kb.tell_biconditional(`B_${r}_${c}`, breeze, 'P', adj, 'Pit',    `Breeze at (${r},${c})`);
+        // Stench biconditional
+        this.kb.tell_biconditional(`ST_${r}_${c}`, stench, 'W', adj, 'Wumpus', `Stench at (${r},${c})`);
+
+        // If all clear, immediately mark adjacent as safe
+        if (!breeze && !stench) {
+          for (const [ar, ac] of adj) {
+            this.safe.add(this._cell_key(ar, ac));
+          }
+        }
+      }
+
+      step() {
+        if (this.status !== 'active') return false;
+
+        // Gold check
+        if (this.percepts.glitter) {
+          this.status = 'won';
+          this.kb.log.push({ type: 'win', msg: `GOLD FOUND at (${this.row},${this.col})! EPISODE WON!` });
+          return false;
+        }
+
+        const adj          = get_adjacent_cells(this.row, this.col, this.rows, this.cols);
+        const unvisited_adj = adj.filter(([r, c]) => !this.visited.has(this._cell_key(r, c)));
+
+        let best_move = null;
+        let best_log  = [];
+
+        for (const [r, c] of unvisited_adj) {
+          const key = this._cell_key(r, c);
+          if (this.known_pits.has(key)) continue;
+
+          this.kb.log.push({ type: 'ask', msg: `ASK: Is (${r},${c}) safe?` });
+          const result = this.kb.ask(r, c);
+          this.total_infer_steps += result.total_steps;
+
+          if (result.safe) {
+            this.safe.add(key);
+            this.kb.log.push({ type: 'infer', msg: `PROVED: (${r},${c}) safe (${result.total_steps} steps)` });
+            if (!best_move) {
+              best_move = [r, c];
+              best_log  = result.log;
+            }
+          } else {
+            if (result.pit_safe && !result.wumpus_safe) {
+              this.kb.log.push({ type: 'infer', msg: `(${r},${c}) pit-safe but wumpus unknown` });
+            } else {
+              this.kb.log.push({ type: 'warn', msg: `(${r},${c}) UNSAFE or unknown — skipping` });
+            }
+            best_log = result.log;
+          }
+        }
+
+        this.last_resolution_log = best_log;
+
+        if (best_move) {
+          this._move_to(best_move[0], best_move[1]);
+          return true;
+        }
+
+        // Backtrack to any globally proven-safe unvisited cell
+        for (const key of this.safe) {
+          if (!this.visited.has(key)) {
+            const [r, c] = key.split('_').map(Number);
+            this._move_to(r, c);
+            return true;
+          }
+        }
+
+        this.status = 'stuck';
+        this.kb.log.push({ type: 'warn', msg: 'AGENT STUCK: No safe unvisited cells reachable.' });
+        return false;
+      }
+
+      _move_to(r, c) {
+        this.row = r;
+        this.col = c;
+        this.moves++;
+        const key = this._cell_key(r, c);
+        this.visited.add(key);
+        this.kb.log.push({ type: 'move', msg: `MOVE → (${r},${c})` });
+        this._perceive();
+
+        const cell = this.world.grid[r][c];
+        if (cell.pit) {
+          this.status = 'dead';
+          this.known_pits.add(key);
+          this.kb.log.push({ type: 'warn', msg: `FELL INTO PIT at (${r},${c})! DEAD.` });
+          return;
+        }
+        if (cell.wumpus) {
+          this.status = 'dead';
+          this.known_wumpus = key;
+          this.kb.log.push({ type: 'warn', msg: `EATEN BY WUMPUS at (${r},${c})! DEAD.` });
+          return;
+        }
+
+        this._update_kb();
+      }
+    }
+
+    // -----------------------------------------------------------
+    // RENDER
+    // -----------------------------------------------------------
+
+    function render_grid() {
+      if (!g_world || !g_agent) return;
+      const { rows, cols, grid } = g_world;
+      const wrap = document.getElementById('grid-wrap');
+      wrap.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+      wrap.innerHTML = '';
+
+      for (let r = rows - 1; r >= 0; r--) {
+        for (let c = 0; c < cols; c++) {
+          const key          = `${r}_${c}`;
+          const cell         = grid[r][c];
+          const is_agent     = g_agent.row === r && g_agent.col === c;
+          const is_visited   = g_agent.visited.has(key);
+          const is_safe      = g_agent.safe.has(key);
+          const is_dead      = g_agent.status === 'dead' && is_agent;
+          const is_known_pit = g_agent.known_pits.has(key);
+          const is_known_wumpus = g_agent.known_wumpus === key;
+
+          const el = document.createElement('div');
+          el.className = 'cell';
+
+          // State class
+          if (is_dead) {
+            el.classList.add('cell-dead');
+          } else if (is_agent) {
+            el.classList.add('cell-agent');
+          } else if (g_reveal_all && cell.pit) {
+            el.classList.add('cell-pit');
+          } else if (g_reveal_all && cell.wumpus) {
+            el.classList.add('cell-wumpus');
+          } else if (is_known_pit) {
+            el.classList.add('cell-pit');
+          } else if (is_known_wumpus) {
+            el.classList.add('cell-wumpus');
+          } else if (is_safe && is_visited) {
+            el.classList.add('cell-visited');
+          } else if (is_safe) {
+            el.classList.add('cell-safe');
+          } else {
+            el.classList.add('cell-unknown');
+          }
+
+          if (g_reveal_all && cell.gold && !is_dead) el.classList.add('cell-gold');
+
+          // Coord label
+          const coord_el = document.createElement('div');
+          coord_el.className = 'cell-coord';
+          coord_el.textContent = `${r},${c}`;
+          el.appendChild(coord_el);
+
+          // Icon
+          const icon_el = document.createElement('div');
+          icon_el.className = 'cell-icon';
+          if      (is_agent && !is_dead)          icon_el.textContent = '🤖';
+          else if (is_dead)                        icon_el.textContent = '💀';
+          else if (g_reveal_all && cell.wumpus)    icon_el.textContent = '👾';
+          else if (g_reveal_all && cell.pit)       icon_el.textContent = '⚫';
+          else if (g_reveal_all && cell.gold)      icon_el.textContent = '💎';
+          else if (is_known_wumpus)                icon_el.textContent = '👾';
+          else if (is_known_pit)                   icon_el.textContent = '⚫';
+          el.appendChild(icon_el);
+
+          // Percept indicators (visited cells only)
+          if (is_visited && !is_dead) {
+            const perc_el = document.createElement('div');
+            perc_el.className = 'cell-percept-icons';
+            if (cell.breeze) perc_el.innerHTML += '<span title="Breeze">💨</span>';
+            if (cell.stench) perc_el.innerHTML += '<span title="Stench">🟣</span>';
+            if (cell.gold && !g_reveal_all) perc_el.innerHTML += '<span title="Glitter">✨</span>';
+            el.appendChild(perc_el);
+          }
+
+          wrap.appendChild(el);
+        }
+      }
+    }
+
+    function render_metrics() {
+      if (!g_agent) return;
+      document.getElementById('m-infer').textContent   = g_agent.total_infer_steps;
+      document.getElementById('m-moves').textContent   = g_agent.moves;
+      document.getElementById('m-clauses').textContent = g_agent.kb.get_size();
+      document.getElementById('m-visited').textContent = g_agent.visited.size;
+      document.getElementById('m-safe').textContent    = g_agent.safe.size;
+      document.getElementById('m-pos').textContent     = `(${g_agent.row},${g_agent.col})`;
+      const status_map = { active: 'ACTIVE', dead: 'DEAD', won: 'WON', stuck: 'STUCK' };
+      document.getElementById('m-status').textContent  = status_map[g_agent.status] || g_agent.status;
+    }
+
+    function render_percepts() {
+      if (!g_agent) return;
+      const { breeze, stench, glitter } = g_agent.percepts;
+      let html = '';
+      if (breeze)  html += '<span class="percept-badge pb-breeze">💨 Breeze</span>';
+      if (stench)  html += '<span class="percept-badge pb-stench">🟣 Stench</span>';
+      if (glitter) html += '<span class="percept-badge pb-glitter">✨ Glitter</span>';
+      if (!breeze && !stench && !glitter)
+        html += '<span class="percept-badge pb-none">✓ None — All Clear</span>';
+      document.getElementById('percept-display').innerHTML = html;
+    }
+
+    function render_kb_log() {
+      if (!g_agent) return;
+      const el       = document.getElementById('kb-log');
+      const type_map = { tell: 'log-tell', ask: 'log-ask', infer: 'log-infer', move: 'log-move', warn: 'log-warn', win: 'log-win' };
+      const recent   = g_agent.kb.log.slice(-60);
+      el.innerHTML   = recent.map(e =>
+        `<div class="log-entry ${type_map[e.type] || ''}">${esc_html(e.msg)}</div>`
+      ).join('');
+      el.scrollTop = el.scrollHeight;
+    }
+
+    function render_resolution_steps() {
+      if (!g_agent || !g_agent.last_resolution_log.length) return;
+      const el     = document.getElementById('resolution-steps');
+      el.innerHTML = g_agent.last_resolution_log.slice(-40)
+        .map(l => `<div>${esc_html(l)}</div>`).join('');
+      el.scrollTop = el.scrollHeight;
+    }
+
+    function set_status(msg, type) {
+      const el    = document.getElementById('status-bar');
+      el.textContent = msg;
+      el.className   = `status-bar status-${type}`;
+    }
+
+    function render_all() {
+      render_grid();
+      render_metrics();
+      render_percepts();
+      render_kb_log();
+      render_resolution_steps();
+    }
+
+    // -----------------------------------------------------------
+    // CONTROLS
+    // -----------------------------------------------------------
+
+    function init_world() {
+      const rows    = Math.min(8, Math.max(3, parseInt(document.getElementById('cfg-rows').value) || 4));
+      const cols    = Math.min(8, Math.max(3, parseInt(document.getElementById('cfg-cols').value) || 4));
+      const pit_pct = parseInt(document.getElementById('cfg-pit-pct').value) || 20;
+
+      stop_auto();
+
+      g_world      = generate_world(rows, cols, pit_pct);
+      g_agent      = new Wumpus_Agent(g_world);
+      g_reveal_all = false;
+
+      document.getElementById('btn-step').disabled  = false;
+      document.getElementById('btn-auto').disabled  = false;
+      document.getElementById('btn-reset').disabled = false;
+
+      render_all();
+      set_status('World initialized — Agent at (0,0)', 'ok');
+    }
+
+    function step_agent() {
+      if (!g_agent || g_agent.status !== 'active') return;
+      g_agent.step();
+      render_all();
+
+      if (g_agent.status === 'dead') {
+        g_reveal_all = true;
+        render_grid();
+        set_status(`Agent dead at (${g_agent.row},${g_agent.col}) — Episode over`, 'dead');
+        document.getElementById('btn-step').disabled = true;
+        stop_auto();
+      } else if (g_agent.status === 'won') {
+        g_reveal_all = true;
+        render_grid();
+        set_status(`Gold collected at (${g_agent.row},${g_agent.col}) — Episode won! 🏆`, 'win');
+        document.getElementById('btn-step').disabled = true;
+        stop_auto();
+      } else if (g_agent.status === 'stuck') {
+        set_status('Agent stuck — no safe frontier remaining', 'warn');
+        document.getElementById('btn-step').disabled = true;
+        stop_auto();
+      }
+    }
+
+    function toggle_auto() {
+      if (g_is_auto_on) {
+        stop_auto();
+      } else {
+        g_is_auto_on = true;
+        document.getElementById('btn-auto').textContent = 'Stop Auto';
+        g_auto_timer = setInterval(() => {
+          if (!g_agent || g_agent.status !== 'active') { stop_auto(); return; }
+          step_agent();
+        }, 600);
+      }
+    }
+
+    function stop_auto() {
+      g_is_auto_on = false;
+      clearInterval(g_auto_timer);
+      const btn = document.getElementById('btn-auto');
+      if (btn) btn.textContent = 'Auto Run';
+    }
+
+    function reset_world() {
+      stop_auto();
+      g_world = null;
+      g_agent = null;
+      g_reveal_all = false;
+
+      document.getElementById('grid-wrap').innerHTML         = '';
+      document.getElementById('kb-log').innerHTML            = '';
+      document.getElementById('percept-display').innerHTML   = '';
+      document.getElementById('resolution-steps').innerHTML  =
+        '<span style="color:var(--text-dim)">No inference yet.</span>';
+
+      document.getElementById('btn-step').disabled  = true;
+      document.getElementById('btn-auto').disabled  = true;
+      document.getElementById('btn-reset').disabled = true;
+
+      ['m-infer','m-moves','m-clauses','m-visited','m-safe'].forEach(id =>
+        document.getElementById(id).textContent = '0'
+      );
+      document.getElementById('m-pos').textContent    = '—';
+      document.getElementById('m-status').textContent = 'IDLE';
+      set_status('Awaiting initialization', 'ok');
+    }
+
+    // Button bindings
+    document.getElementById('btn-init').onclick  = init_world;
+    document.getElementById('btn-step').onclick  = step_agent;
+    document.getElementById('btn-auto').onclick  = toggle_auto;
+    document.getElementById('btn-reset').onclick = reset_world;
+  </script>
+</body>
+</html>
